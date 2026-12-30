@@ -11,7 +11,7 @@ No license has been selected for this project. The source archive includes no Gi
 
    ```sh
    git init -b main
-   git add .gitattributes .gitignore README.md CHANGELOG.md RELEASING.md docs inkseed.koplugin tests tools
+   git add .gitattributes .gitignore README.md CHANGELOG.md RELEASING.md install.py docs inkseed.koplugin tests tools
    git diff --cached --check
    git status --short
    ```
@@ -34,9 +34,11 @@ Run the following command at the repository root with Python 3.9 or newer. It us
 python3 tools/package.py
 ```
 
-The script reads the version from `inkseed.koplugin/_meta.lua`, builds the archive in `dist/` and checks each entry against the source. It includes the user guide, two illustrated examples, and the five Lua files. If you add runtime modules, update the file list in `tools/package.py` and the syntax checks in `tests/check.lua`.
+The script reads the version from `inkseed.koplugin/_meta.lua`, builds the archive in `dist/` and checks each entry against the source. It includes the Python installer, user guide, two illustrated examples and five Lua files. If you add runtime modules, update the file lists in `tools/package.py` and `install.py` and the syntax checks in `tests/check.lua`.
 
 ## Test before release
+
+On Linux or macOS, run `python3 tests/test_install.py` to test the packaged installer against temporary directories. The tests use a local shell in place of SSH and require no tablet.
 
 With the extracted KOReader Linux bundle, point the test runner at the directory containing `luajit` and `setupkoenv.lua`. For example, when the bundle is in a sibling folder named `koreader-linux`, run
 
@@ -53,4 +55,4 @@ For a device check, install the ZIP as described in the README. Create a stencil
 1. Confirm the version in `_meta.lua`, the README and the changelog agree. Commit the tested source.
 2. Create the GitHub release from that commit with the corresponding tag, for example `v1.1.0`.
 3. Use the matching changelog section for release notes. Attach `dist/Inkseed-KOReader-1.1.0.zip` for version 1.1.0. The archive is also supplied separately for this release.
-4. Verify the downloadable ZIP extracts to a top-level README, `docs` and a single `inkseed.koplugin` folder. Users copy only that folder into KOReader's plugins directory.
+4. Verify the downloadable ZIP extracts to a top-level README, `install.py`, `docs` and a single `inkseed.koplugin` folder. Only the plugin folder goes into KOReader's plugins directory.

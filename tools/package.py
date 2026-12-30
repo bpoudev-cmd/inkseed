@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = "inkseed.koplugin"
 FILES = (
     "README.md",
+    "install.py",
     "docs/stencil.png",
     "docs/artwork.png",
     f"{PLUGIN}/_meta.lua",

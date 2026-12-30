@@ -12,10 +12,29 @@ Both examples encode **Draw me in ink**. Scan either one to try it.
 
 You need a working copy of [KOReader](https://github.com/koreader/koreader/releases) with external plugins enabled. If you haven't installed it yet, start with [KOReader's reMarkable guide](https://github.com/koreader/koreader/wiki/Installation-on-Remarkable). Inkseed uses the QR encoder, keyboard and drawing input that come with KOReader.
 
-1. Quit KOReader completely.
-2. Extract the Inkseed ZIP. Locate the folder named **inkseed.koplugin** next to this README. It contains `main.lua`, `_meta.lua` and three other Lua files.
-3. Copy **inkseed.koplugin** into the **plugins** folder of the KOReader installation you launch. Check that the resulting path ends in `koreader/plugins/inkseed.koplugin/main.lua`. Only the plugin folder is needed on the tablet.
-4. Start KOReader. From the file browser or an open book, tap the top of the screen and choose **Tools → Inkseed · QR drawing**.
+Quit KOReader completely and extract the Inkseed ZIP on your computer. Choose one of the methods below. After installation, start KOReader, tap the top of the screen and choose **Tools → Inkseed · QR drawing**.
+
+### Python installer over USB
+
+Connect your reMarkable by USB. You need Python 3.9 or newer and the OpenSSH client on your computer. Open a terminal in the extracted folder containing `install.py` and `inkseed.koplugin`, then run
+
+```sh
+python3 install.py
+```
+
+On Windows, use `py -3 install.py`. The installer connects to `root@10.11.99.1`. If SSH asks for a password, use the SSH password shown under **Settings → Help → Copyrights and licenses** on the tablet. Python is only needed on your computer.
+
+The installer checks `/home/root/xovi/exthome/appload/koreader`, `/home/root/koreader` and `/opt/koreader` in order. If you have multiple copies or use another location, specify the tablet folder containing `reader.lua` and `plugins`. You can also change the SSH destination with `--device`.
+
+```sh
+python3 install.py --koreader-dir /home/root/koreader
+```
+
+To upgrade, save your work and quit KOReader first. Run `python3 install.py --update` with the same connection and path options. The installer prints the backup location of the previous plugin. Your drafts and PDFs stay in place.
+
+### Manual installation
+
+Copy **inkseed.koplugin** from the extracted ZIP into the **plugins** folder of the KOReader installation you launch. Check that the resulting path ends in `koreader/plugins/inkseed.koplugin/main.lua`. Only the plugin folder is needed on the tablet.
 
 <details>
 <summary>Optional USB transfer using SSH</summary>
@@ -79,7 +98,7 @@ To use reMarkable's usual pen tools, transfer the stencil PDF to your computer a
 
 | Problem | What to check |
 | --- | --- |
-| Inkseed is missing from Tools | Check the path in step 3. Remove any extra enclosing folder. Check the plugin manager and external plugin setting, then restart KOReader. |
+| Inkseed is missing from Tools | Check the path under Manual installation. Remove any extra enclosing folder. Check the plugin manager and external plugin setting, then restart KOReader. |
 | The code won't scan | Try 70% centers, a shorter message, less ink or better lighting. Confirm the blank pattern scans first. |
 | A draft is missing | Check which folder KOReader uses as home. Inkseed looks for drafts in its `Inkseed/Drafts` subfolder. |
 | Inkseed recovered a previous save | Inspect the recovered drawing. Tap **Save draft** to keep that version. |
