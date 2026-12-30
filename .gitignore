@@ -1,0 +1,20 @@
+# Generated packages and local output
+/dist/
+*.zip
+*.pdf
+*.part
+*.inkseed.json
+*.inkseed.json.bak
+/Inkseed/
+/koreader/
+# Local tools and editors
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+.env
+.env.*
