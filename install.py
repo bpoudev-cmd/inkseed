@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 
 PLUGIN = "inkseed.koplugin"
-FILES = ("_meta.lua", "main.lua", "inkseed_page.lua", "inkseed_canvas.lua", "inkseed_drafts.lua")
+FILES = ("_meta.lua", "main.lua", "inkseed_page.lua", "inkseed_canvas.lua", "inkseed_ink.lua", "inkseed_drafts.lua")
 
 # Only the computer needs Python. The tablet receives a tar stream on stdin.
 INSTALL = r"""

@@ -11,71 +11,79 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local InfoMessage = require("ui/widget/infomessage")
 local Page = require("inkseed_page")
 
+local Ink = require("inkseed_ink")
+local time = require("ui/time")
+local logger = require("logger")
+
 local Canvas = InputContainer:extend{
     name="InkseedCanvas", covers_fullscreen=true, disable_double_tap=true,
 }
 local white,black=BB.COLOR_WHITE,BB.COLOR_BLACK
-local min,max,floor,ceil=math.min,math.max,math.floor,math.ceil
+local min,max,floor=math.min,math.max,math.floor
 local function round(x) return floor(x+.5) end
 local function clamp(v,a,b) return max(a,min(b,v)) end
 local tools={"Fine","Pen","Bold","Eraser"}
 local widths={.075,.145,.28,.62}
+-- Tool types used by KOReader's device/input.lua.
+local PEN,ERASER,HIGHLIGHTER=1,2,3
 
--- Filled disks using horizontal spans. Optional limits clip even wide strokes.
-local function disk(bb,x,y,r,color,lo,top,hi,bottom)
-    local r2=r*r
-    for dy=max(-r,top-y),min(r,bottom-y) do
-        local half=floor(math.sqrt(r2-dy*dy))
-        local left,right=max(lo,x-half),min(hi,x+half)
-        if right>=left then bb:paintRect(left,y+dy,right-left+1,1,color) end
+-- Only one display task can be pending. Incoming samples are already in the
+-- backing buffer, so even after a slow E Ink update the next frame is current.
+local FRAME = time.ms(33)
+function Canvas:queueInk(x,y,right,bottom)
+    -- Some E Ink drivers discard updates only one pixel wide or high.
+    if right<=x then x=max(0,x-1) end
+    if bottom<=y then y=max(0,y-1) end
+    local r=self.pending
+    if r then
+        right,bottom=max(right,r.x+r.w-1),max(bottom,r.y+r.h-1)
+        r.x,r.y=min(x,r.x),min(y,r.y)
+        r.w,r.h=right-r.x+1,bottom-r.y+1
+        return
     end
+    self.pending=Geom:new{x=x,y=y,w=right-x+1,h=bottom-y+1}
+    self.queued_at=time.now()
+    -- If a refresh blocked longer than a frame, give KOReader a chance to
+    -- drain the input backlog before asking the panel for another update.
+    local wait=self.next_frame and max(time.ms(4),self.next_frame-self.queued_at) or 0
+    UI:scheduleIn(time.to_s(wait),self.flush)
 end
-function Canvas:dot(x,y,r,c)
-    disk(self.buf,x,y,r,c,self.x0,self.y0,self.x1,self.y1)
+
+function Canvas:flushInk()
+    local r=self.pending
+    if not r then return end
+    self.pending=nil
+    local now=time.now()
+    self.next_frame=now+FRAME
+    self.cleanup_area=self.cleanup_area and self.cleanup_area:combine(r) or r:copy()
+    -- Never narrow an unrelated repaint, e.g. a dialog being dismissed.
+    if UI._dirty and not UI._dirty[self] and UI:getTopmostVisibleWidget()==self then
+        self.frame=r
+    end
+    UI:setDirty(self,"fast",r)
+    local stats=self.stats
+    stats.frames=stats.frames+1
+    stats.pixels=stats.pixels+r.w*r.h
+    stats.wait=max(stats.wait,now-self.queued_at)
 end
-function Canvas:protect(xa,ya,xb,yb)
-    local p,step=self.page,self.step
-    for i=max(1,floor(xa)+1),min(p.n,floor(xb)+1) do
-        local left=self.x0+(i-1)*step
-        local x=left+floor(step/2)
-        for j=max(1,floor(ya)+1),min(p.n,floor(yb)+1) do
-            local top=self.y0+(j-1)*step
-            local y=top+floor(step/2)
-            local v=p.grid[i][j]
-            if math.abs(v)==2 then
-                self.buf:paintRect(left,top,step,step,v>0 and black or white)
-            elseif v>0 then
-                local r=max(1,floor(step*p.percent/200))
-                if p.square then self.buf:paintRect(x-r,y-r,2*r,2*r,black)
-                else self:dot(x,y,r,black) end
-            else
-                self:dot(x,y,max(1,floor(.245*step)),white)
-                if p.guides then
-                    self.buf:paintCircle(x,y,max(1,round(.13*step)),BB.COLOR_GRAY, max(1,round(.045*step)))
-                end
-            end
-        end
+
+function Canvas:finishStroke()
+    if not self.active then return end
+    self.active=nil
+    if self.pending then
+        UI:unschedule(self.flush)
+        UI:nextTick(self.flush)
     end
+    -- Debounce the grayscale cleanup across a series of short strokes.
+    UI:scheduleIn(.35,self.cleanup)
 end
-function Canvas:segment(s,i,live)
-    local k=max(1,i-2)
-    local a,b,c,d=s[k],s[k+1],s[i],s[i+1]
-    local step=self.step
-    local x,y=round(a*step),round(b*step)
-    local dx,dy=round(c*step)-x,round(d*step)-y
-    local radius=max(1,round(s.width*step/2))
-    local count=max(1,ceil(math.sqrt(dx*dx+dy*dy)/max(1,radius*.55)))
-    local color=s.erase and white or black
-    for j=0,count do
-        self:dot(self.x0+x+round(dx*j/count),self.y0+y+round(dy*j/count),radius,color)
-    end
-    if live then
-        local margin=(radius+2)/step
-        local xa,ya,xb,yb=min(a,c)-margin,min(b,d)-margin,max(a,c)+margin,max(b,d)+margin
-        self:protect(xa,ya,xb,yb)
-        local x0,y0=self.x0+floor(xa*step),self.y0+floor(ya*step)
-        UI:setDirty(self,"fast",Geom:new{x=x0,y=y0,w=ceil((xb-xa)*step)+2,h=ceil((yb-ya)*step)+2})
-    end
+
+function Canvas:cancelInk()
+    UI:unschedule(self.flush)
+    UI:unschedule(self.cleanup)
+    self.active,self.down,self.pen_slot,self.pass_slot=nil,nil,nil,nil
+    self.next_frame,self.frame,self.pending,self.cleanup_area=nil,nil,nil,nil
+    self.stats=nil
 end
 
 function Canvas:label(text,x,y,w,h,size,bold,col)
@@ -150,12 +158,13 @@ function Canvas:toolbar()
     UI:setDirty(self,"ui",Geom:new{x=0,y=self.dimen.h-self.margin-self.bh,w=self.dimen.w,h=self.bh})
 end
 function Canvas:redraw()
+    self:cancelInk()
     self.buf:fill(white)
     self:controls()
+    self.ink=Ink.new(self.buf,self.x0,self.y0,self.step,self.page)
     for _,s in ipairs(self.page.strokes) do
-        for i=1,#s,2 do self:segment(s,i,false) end
+        for i=1,#s,2 do self.ink:segment(s,i) end
     end
-    self:protect(0,0,self.page.n,self.page.n)
     UI:setDirty(self,"ui",self.dimen)
 end
 function Canvas:change()
@@ -180,18 +189,55 @@ function Canvas:layout()
     self.x0=floor((w-side)/2)
     self.y0=self.margin+2*self.bh+round(47*u)+floor((space-side)/2)
     self.x1,self.y1=self.x0+side-1,self.y0+side-1
-    self.active=nil
     self:redraw()
 end
 function Canvas:init()
     self.key_events.Back={{"Back"},{"Esc"}}
+    self.flush=function() self:flushInk() end
+    self.cleanup=function()
+        if self.cleanup_area then
+            UI:setDirty(nil,"ui",self.cleanup_area)
+            local s=self.stats
+            logger.dbg("Inkseed: samples",s.samples,"frames",s.frames,
+                "requested pixels",s.pixels,"max queue ms",time.to_ms(s.wait))
+        end
+        self.cleanup_area,self.stats=nil,nil
+    end
     self:layout()
 end
+function Canvas:onShow()
+    local input=Device.input
+    -- KOReader has one callback slot. Leave other consumers in charge if busy.
+    if input.registerStylusCallback and input.unregisterStylusCallback and not input.stylus_callback then
+        self.stylus=function(device,slot) return self:onStylus(device,slot) end
+        input:registerStylusCallback(self.stylus)
+    end
+end
 function Canvas:onSetDimensions() self:layout() end
+function Canvas:onSuspend()
+    -- A suspended digitizer can lose the pen-up event.
+    self:cancelInk()
+end
+function Canvas:onResume()
+    UI:setDirty(self,"ui",self.dimen)
+end
 function Canvas:paintTo(bb,x,y)
-    if self.buf then bb:blitFrom(self.buf,x,y,0,0,self.dimen.w,self.dimen.h) end
+    local r=self.frame
+    self.frame=nil
+    if not self.buf then return end
+    if r and UI:getTopmostVisibleWidget()==self then
+        bb:blitFrom(self.buf,x+r.x,y+r.y,r.x,r.y,r.w,r.h)
+    else
+        bb:blitFrom(self.buf,x,y,0,0,self.dimen.w,self.dimen.h)
+    end
 end
 function Canvas:onCloseWidget()
+    if self.stylus and Device.input.stylus_callback==self.stylus then
+        Device.input:unregisterStylusCallback()
+    end
+    self.stylus=nil
+    self:cancelInk()
+    self.ink=nil
     if self.buf then self.buf:free() self.buf=nil end
 end
 function Canvas:saveDraft(leave)
@@ -281,44 +327,106 @@ function Canvas:point(pos)
     if #s>0 and s[#s-1]==x and s[#s]==y then return end
     s[#s+1]=x
     s[#s+1]=y
-    self:segment(s,#s-1,true)
+    self.stats.samples=self.stats.samples+1
+    self:queueInk(self.ink:segment(s,#s-1))
 end
-function Canvas:begin(pos)
+
+function Canvas:begin(pos,eraser)
     if not pos or pos.x<self.x0 or pos.y<self.y0 or pos.x>self.x1 or pos.y>self.y1 then return end
+    UI:unschedule(self.cleanup)
+    self.stats=self.stats or {samples=0,frames=0,pixels=0,wait=0}
+    self.next_frame=nil -- show the first contact on the very next UI tick
     local p=self.page
-    self.active={width=widths[p.pen],erase=p.pen==4}
+    local pen=eraser and 4 or p.pen
+    self.active={width=widths[pen],erase=pen==4}
     p.strokes[#p.strokes+1]=self.active
     p.redo={}
     p.changed=true
     self:point(pos)
+    return true
 end
-function Canvas:onGesture(ev)
-    local g,pos=ev.ges,ev.pos
-    if g=="touch" then
-        self.active=nil
-        self.down=pos
-    elseif g=="tap" then
+
+-- This runs before gesture detection. Capture a whole contact or none of it:
+-- a pen that started on a button must still deliver its release to KOReader.
+function Canvas:onStylus(input,slot)
+    local up=not slot.id or slot.id<0
+    if self.pass_slot==slot.slot then
+        if up then self.pass_slot=nil end
+        return false
+    end
+    if UI:getTopmostVisibleWidget()~=self or up then
+        if self.pen_slot==slot.slot then
+            self.pen_slot=nil
+            self:finishStroke()
+            return true
+        end
+        if not up then self.pass_slot=slot.slot end
+        return false
+    end
+    -- KOReader also routes the pen slot by number. A multi-finger touch
+    -- can share that number without being a Wacom tool.
+    if input.wacom_protocol and slot.tool~=PEN and slot.tool~=ERASER and slot.tool~=HIGHLIGHTER then
+        return false
+    end
+    if not slot.x or not slot.y then return self.pen_slot==slot.slot end
+    -- KOReader reuses slot tables. Transform a copy through its normal
+    -- coordinate hooks, including landscape and upside-down rotation.
+    local event={ges="touch",pos=Geom:new{x=slot.x,y=slot.y},time=slot.timev}
+    input:gestureAdjustHook(event)
+    local pos=input.gesture_detector:adjustGesCoordinate(event).pos
+    if self.pen_slot then
+        if self.pen_slot~=slot.slot then return false end
+        self:point(pos)
+    else
+        self:finishStroke()
         self.down=nil
-        self.active=nil
-        if not pos then return true end
+        if not self:begin(pos,slot.tool==ERASER) then
+            self.pass_slot=slot.slot
+            return false
+        end
+        self.pen_slot=slot.slot
+        -- Consumed pen frames don't produce KOReader gesture events.
+        UI.event_hook:execute("InputEvent")
+    end
+    return true
+end
+
+function Canvas:onGesture(ev)
+    if self.pen_slot then return true end
+    local g,pos=ev.ges,ev.pos
+    if g=="tap" and pos and not self.active then
         for _,b in ipairs(self.buttons) do
             if pos.x>=b.x and pos.x<b.x+b.w and pos.y>=b.y and pos.y<b.y+b.h then
                 b.callback()
                 return true
             end
         end
+    end
+    -- Keep finger controls usable, but on Wacom tablets only the pen draws.
+    local input=Device.input
+    if input.wacom_protocol and self.stylus and input.stylus_callback==self.stylus then return true end
+
+    -- Gesture fallback for older KOReader versions and non-pen devices.
+    if g=="touch" then
+        self:finishStroke()
+        self.down=pos
         self:begin(pos)
-        self.active=nil
+    elseif g=="tap" then
+        if not self.active then self:begin(pos) end
+        self:finishStroke()
+        self.down=nil
     elseif g=="pan" or g=="hold_pan" or g=="hold" then
         if not self.active then self:begin(self.down or ev.start_pos or pos) end
         self:point(pos)
-    elseif g=="pan_release" or g=="hold_release" or g=="swipe" or g=="multiswipe" then
-        local swipe=g=="swipe" or g=="multiswipe"
-        if not self.active and swipe then self:begin(self.down or pos) end
-        self:point(ev.end_pos or (not swipe and pos or nil))
-        self.active,self.down=nil,nil
     else
-        self.active,self.down=nil,nil
+        if g=="swipe" or g=="multiswipe" then
+            if not self.active then self:begin(self.down or pos) end
+            self:point(ev.end_pos)
+        elseif g=="pan_release" or g=="hold_release" then
+            self:point(ev.end_pos or pos)
+        end
+        self:finishStroke()
+        self.down=nil
     end
     return true
 end

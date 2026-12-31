@@ -12,6 +12,8 @@ Both examples encode **Draw me in ink**. Scan either one to try it.
 
 You need a working copy of [KOReader](https://github.com/koreader/koreader/releases) with external plugins enabled. If you haven't installed it yet, start with [KOReader's reMarkable guide](https://github.com/koreader/koreader/wiki/Installation-on-Remarkable). Inkseed uses the QR encoder, keyboard and drawing input that come with KOReader.
 
+For direct Marker input, use KOReader 2026.07.1 or a build with the stylus callback. When upgrading from Inkseed 1.1, use the new ZIP's installer or copy the entire plugin folder. Version 1.2 adds a required file, `inkseed_ink.lua`. Existing drafts need no conversion.
+
 Quit KOReader completely and extract the Inkseed ZIP on your computer. Choose one of the methods below. After installation, start KOReader, tap the top of the screen and choose **Tools → Inkseed · QR drawing**.
 
 ### Python installer over USB
@@ -66,6 +68,8 @@ You only need to transfer the plugin once. You can draw, save and export with th
 | **Undo** / **Redo** | Steps through your strokes, including eraser strokes. |
 | **Edit text** | Changing the message starts a new pattern. Save your current draft first. |
 
+On a reMarkable with direct pen input, draw with the Marker. Fingers can tap the controls but cannot draw on the stencil. Inkseed groups nearby pen samples into one screen update and refreshes the affected area in grayscale after you pause. The saved drawing keeps the full path.
+
 Inkseed keeps dark centers, white centers, the square patterns and the outer margin intact. The code uses high error correction, but dense artwork can still make a scan fail. Test as you go and scan the final PDF at the size you plan to use.
 
 ## Save a draft and resume after a restart
@@ -99,6 +103,7 @@ To use reMarkable's usual pen tools, transfer the stencil PDF to your computer a
 | Problem | What to check |
 | --- | --- |
 | Inkseed is missing from Tools | Check the path under Manual installation. Remove any extra enclosing folder. Check the plugin manager and external plugin setting, then restart KOReader. |
+| Ink trails behind the Marker | Check your KOReader version and try **Refresh speed/fidelity → Level 2** if available. Restart KOReader after changing the setting. Lower levels can slow fast refreshes. |
 | The code won't scan | Try 70% centers, a shorter message, less ink or better lighting. Confirm the blank pattern scans first. |
 | A draft is missing | Check which folder KOReader uses as home. Inkseed looks for drafts in its `Inkseed/Drafts` subfolder. |
 | Inkseed recovered a previous save | Inspect the recovered drawing. Tap **Save draft** to keep that version. |
@@ -106,4 +111,4 @@ To use reMarkable's usual pen tools, transfer the stencil PDF to your computer a
 
 ## Compatibility
 
-Inkseed 1.1.0 was tested in KOReader 2026.07.1 on Linux with simulated gestures and separate restarts. QR generation and PDF export also ran under ARM emulation using KOReader's reMarkable build and reMarkable 3.28 SDK libraries. Physical Marker latency, screen refresh and palm rejection on reMarkable 2 remain unverified. Finger contact can also draw.
+Inkseed 1.2.0 was tested in KOReader 2026.07.1 on Linux with simulated Wacom input at 1404 × 1872. Physical Marker latency, refresh quality and palm rejection on reMarkable 2 remain unverified. If the stylus callback is unavailable or already in use, Inkseed falls back to KOReader gestures. In that mode fingers can also draw, and the first part of a moving stroke can still be delayed.

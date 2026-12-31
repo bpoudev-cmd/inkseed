@@ -15,6 +15,7 @@ FILES = (
     f"{PLUGIN}/main.lua",
     f"{PLUGIN}/inkseed_page.lua",
     f"{PLUGIN}/inkseed_canvas.lua",
+    f"{PLUGIN}/inkseed_ink.lua",
     f"{PLUGIN}/inkseed_drafts.lua",
 )
 

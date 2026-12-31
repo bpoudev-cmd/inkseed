@@ -1,5 +1,12 @@
 # Inkseed changes
 
+## 1.2.0
+
+- Start drawing on Marker contact with KOReader's stylus callback. Keep touch controls available and ignore finger strokes on Wacom tablets in this mode.
+- Combine pen samples into regional screen updates, with a final grayscale refresh after a pause.
+- Protect QR patterns with a precomputed mask shared by live drawing and stroke replay.
+- Keep the 1.1 draft format, undo/redo history and PDF export. Use the updated installer to include the new rendering module.
+
 ## 1.1.0
 
 - Save multiple named drawings and continue editing after restarting KOReader.

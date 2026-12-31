@@ -20,7 +20,7 @@ local function write(path, data)
     assert(f:close())
 end
 
-for _,file in ipairs({"_meta","main","inkseed_canvas","inkseed_drafts","inkseed_page"}) do
+for _,file in ipairs({"_meta","main","inkseed_canvas","inkseed_ink","inkseed_drafts","inkseed_page"}) do
     assert(loadfile(home .. "/inkseed.koplugin/" .. file .. ".lua"))
 end
 

@@ -29,7 +29,13 @@ def main():
                 [str(runtime / "luajit"), str(ROOT / "tests/check.lua"), str(ROOT), home, phase],
                 cwd=runtime, env=env, check=True,
             )
-    print("Package and draft tests passed for", name)
+        env.update(SDL_VIDEO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
+                   EMULATE_READER_W="1404", EMULATE_READER_H="1872")
+        subprocess.run(
+            [str(runtime / "luajit"), str(ROOT / "tests/canvas.lua"), home],
+            cwd=runtime, env=env, check=True,
+        )
+    print("Package, draft and canvas tests passed for", name)
 
 
 if __name__ == "__main__":
